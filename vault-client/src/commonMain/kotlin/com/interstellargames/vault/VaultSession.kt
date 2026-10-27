@@ -296,11 +296,19 @@ class VaultSession(val io: ChainIo) {
         val sol = if (includeSol) ledger.sol else 0L
         if (tokens.isEmpty() && sol == 0L) error("Nothing to withdraw.")
         if (tokens.isNotEmpty()) io.ensureMintFacts(tokens.keys.toList())
+        // The token program is whichever owns the mint: classic SPL or Token-2022. Every mint is
+        // read before anything moves, and one that can't be read stops the cash-out rather than
+        // guessing a program or quietly leaving the token behind.
+        val programs = tokens.keys.associateWith { mint ->
+            val unreadMint = "Couldn't read the token ${mint.take(4)}…, so it was not withdrawn — please try again."
+            runCatching { io.readBasenet(mint) }.getOrElse { error(unreadMint) }?.owner ?: error(unreadMint)
+        }
         onPhase(FundsPhase.WITHDRAWING)
         for ((mint, amount) in tokens) {
+            val tokenProgram = programs.getValue(mint)
             io.sendBasenet(owner, listOf(
-                SplIx.createAssociatedTokenIdempotent(owner, owner, mint),
-                VaultIx.withdraw(owner, mint, amount),
+                SplIx.createAssociatedTokenIdempotent(owner, owner, mint, tokenProgram),
+                VaultIx.withdraw(owner, mint, amount, tokenProgram),
             ))
         }
         if (sol > 0L) io.sendBasenet(owner, listOf(VaultIx.withdraw(owner, ZERO_KEY, sol)))
