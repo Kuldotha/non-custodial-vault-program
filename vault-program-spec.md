@@ -660,8 +660,7 @@ A new player therefore meets one real cost — roughly a cent of rent — and ne
 ## 7. Deployment
 
 **Build.** `cargo build-sbf`. Unit and integration tests run with `cargo test` (mollusk-svm
-harness). The devnet exercise scripts are `scripts/exercise-devnet.mjs` and
-`scripts/privacy-devnet.mjs`; `scripts/tee-auth.mjs` handles the private-rollup token flow.
+harness).
 
 **Size exactly.** Rent on a program data account is locked until the program is closed, and
 closing an immutable program is not an option — an over-sized account is SOL gone for good.
