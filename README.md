@@ -432,6 +432,7 @@ programs/vault/src/
   state/
     ledger.rs               the ledger: layout, load/store, slot allocation
     receipt.rs              the receipt: layout, read/write
+    session.rs              the session store: layout, the per-program key ring
   instructions/             one file per instruction
   utils/
     account.rs              ledger creation and growth
@@ -440,9 +441,26 @@ programs/vault/src/
     permission.rs           permission create/close CPIs
     reserve.rs              the reserve's floor and canonical ATAs
     spl.rs                  SPL transfers
+programs/vault/tests/       Mollusk tests; common/mod.rs is the shared harness
+vault-client/               Kotlin Multiplatform client: PDAs, instructions, ledger and session decoders
+dev-tools/vault-tool.html   a single-page tool: deposit, withdraw, delegate, undelegate with a browser wallet
 vault-idl.json              Anchor-style IDL of the wire format
 vault-program-spec.md       the long-form design notes
+Anchor.toml                 the program id per cluster, for Anchor tooling; the program itself is native Rust
 ```
+
+### Build and test
+
+The repository is a Cargo workspace over `programs/*`.
+
+```
+cargo build-sbf      # target/deploy/vault.so
+cargo test           # the Mollusk tests under programs/vault/tests/
+```
+
+The tests run the compiled `target/deploy/vault.so` in Mollusk, so build first. Two are ignored by
+default: `caller.rs` needs `ACL_ELF` pointing at the permission program's binary, and
+`close_devnet.rs` needs `DEVNET_STATE` with account dumps from devnet.
 
 ### Additional PDA ledger callers
 
