@@ -10,8 +10,8 @@ use ephemeral_rollups_sdk::ephemeral_accounts::EphemeralAccount;
 use crate::error::VaultError;
 use crate::state::receipt::{self, Movement, RECEIPT_HEADER};
 use crate::state::Ledger;
-use crate::utils::crank;
 use crate::utils::pda::verify_pda_owner;
+use crate::utils::sponsor;
 
 #[derive(BorshDeserialize)]
 struct Args {
@@ -30,7 +30,7 @@ struct Args {
 /// debits or seeds a human it has no right to simply dies at settle.
 pub fn handler(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     let args = Args::try_from_slice(data).map_err(|_| ProgramError::InvalidInstructionData)?;
-    let [authority, authority_ledger, consenter, receipt, ephemeral_vault, magic_program, magic_context, ..] = accounts else {
+    let [authority, authority_ledger, consenter, receipt, ephemeral_vault, _magic_program, _magic_context, ..] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     if !authority.is_signer {
@@ -98,6 +98,7 @@ pub fn handler(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
     if l.owner != *authority.key {
         return Err(VaultError::BadAuthority.into());
     }
+    sponsor::require_funded(authority_ledger)?;
     let ledger_bump = [l.bump];
     let ledger_seeds: [&[u8]; 3] = [b"ledger", authority.key.as_ref(), &ledger_bump];
     let signer_seeds: [&[&[u8]]; 2] = [&ledger_seeds, &receipt_seeds];
@@ -121,8 +122,5 @@ pub fn handler(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         &args.args,
     );
 
-    crank::schedule_reap(
-        program_id, crate::instruction::REAP_RECEIPT, authority_ledger, &l.owner, l.bump,
-        magic_context, magic_program, receipt, ephemeral_vault,
-    )
+    sponsor::hold(authority_ledger, receipt)
 }

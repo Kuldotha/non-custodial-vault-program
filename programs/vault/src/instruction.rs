@@ -28,7 +28,7 @@ const UNDELEGATE: [u8; 8] = [131, 148, 180, 198, 91, 104, 42, 238];
 /// The delegation program's undelegation callback. Its discriminator is fixed by the delegation
 /// program, not name-derived, so it is matched as a literal.
 const PROCESS_UNDELEGATION: [u8; 8] = [196, 28, 41, 206, 48, 37, 51, 167];
-/// Fired by the reap crank; the disc baked into every receipt at create time.
+/// What the reap tasks of earlier versions carry.
 pub const REAP_RECEIPT: [u8; 8] = [237, 1, 2, 3, 4, 5, 6, 7];
 /// Anchor's `sha256("global:reap_receipt")[..8]`, accepted as an alias so name-derived callers resolve.
 const REAP_RECEIPT_ANCHOR: [u8; 8] = [188, 144, 140, 217, 217, 136, 0, 255];

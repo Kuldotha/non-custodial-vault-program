@@ -44,6 +44,9 @@ pub enum VaultError {
     SlotClaimNeedsConsent,
     /// A temporary session key with an expiry already past.
     BadExpiry,
+    /// The ledger sponsoring a receipt is below its rent minimum, so nothing would force the
+    /// receipt to be settled.
+    SponsorBelowRent,
 }
 
 impl From<VaultError> for ProgramError {

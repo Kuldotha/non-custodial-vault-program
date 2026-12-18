@@ -196,7 +196,7 @@ this — delegation and reassignment rewrite it.
 | `settle` | either | the debited side |
 | `create_receipt` | rollup | a member program, by CPI |
 | `settle_receipt` | rollup | the session key, top-level |
-| `reap_receipt` | rollup | the rollup's task scheduler |
+| `reap_receipt` | rollup | anyone |
 | `delegate_ledger` / `undelegate` | basenet / rollup | the owner / anyone |
 | `close_ledger` | basenet | the owner plus rent payer |
 
@@ -496,8 +496,11 @@ indices are bounds-checked, duplicates refused. The owner list must include the 
 the authority PDA whose ledger fronted the rent — because `settle_receipt` closes the
 receipt back onto that ledger and finds it in the list; a receipt that omits it can never
 settle. A same-slot receipt at that address cannot be overwritten; an earlier slot's is
-debris and is reused. Finally a one-shot **reap task**
-is scheduled with the rollup's task scheduler, signed by the sponsor ledger (§3.11).
+debris and is reused. A sponsor ledger below its rent minimum is refused
+(`SponsorBelowRent`). Finally all but one lamport of the sponsor
+ledger moves onto the receipt: a transaction may not leave an account below its rent minimum
+when it began above it, so the receipt must be settled in this transaction, and the sponsor
+cannot open another until it is.
 
 **`settle_receipt()`** — top-level vault, so the filter admits it, and the one place
 consent can be checked: the vault owns every ledger and may read them past the ACL. That is
@@ -526,21 +529,19 @@ why consent lives at settle rather than creation. Checks, in order:
    receipt and the **vault authority** PDA (`[]`, as a signer) in front of the forwarded
    accounts. That signature is the proof the settle happened — nothing else can produce it,
    so the member program delivers if and only if it sees it.
-10. The receipt is closed back onto the sponsor ledger — located by the authority's entry in
-    the receipt's owner list, which is why the list must include it — and the reap task
-    cancelled.
+10. The sponsor ledger's lamports are moved back off the receipt, and the receipt is closed
+    back onto that ledger — located by the authority's entry in
+    the receipt's owner list, which is why the list must include it.
 
 Ledger-validation failures report as `ProgramError::Custom(7000 + check*100 + index)` so a
 client can see which account failed which check; everything else uses the error enum.
 
-### 3.11 `reap_receipt()` — the orphan crank
+### 3.11 `reap_receipt()` — receipts earlier versions left open
 
-A receipt whose transaction died between create and settle would otherwise sit as rent
-debris on the sponsor ledger. The task scheduled at creation fires once, after the creation
-slot has passed (the same-slot settle window), and closes the receipt back onto the sponsor
-ledger. It is idempotent and fails soft: a settled receipt is already gone, a wrong-slot or
-wrong-discriminator account is left alone. The task's id is derived from the receipt
-address, which is what lets `settle_receipt` cancel it.
+A receipt cannot outlive its transaction (§3.10), so nothing schedules this any more. It
+closes one that an earlier version left open, back onto the sponsor ledger, once its slot has
+passed. Anyone may call it. It is idempotent and fails soft: a settled receipt is already
+gone, a wrong-slot or wrong-discriminator account is left alone.
 
 ### 3.12 What privacy actually covers
 

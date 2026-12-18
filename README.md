@@ -106,9 +106,9 @@ merges them removes one silently.
 | `deposit` | basenet | owner | wallet → ledger, wallets only; creates the ledger, its permission and its session store on first use |
 | `withdraw` | basenet | owner | ledger → the owner's wallet, wallets only |
 | `settle` | either | the debited side; the credited human too, for a new mint slot | moves a balance between two ledgers, never two humans |
-| `create_receipt` | rollup | member PDA + session key | writes agreed movements to an ephemeral account; schedules the reap |
+| `create_receipt` | rollup | member PDA + session key | writes agreed movements to an ephemeral account; refuses a sponsor ledger below its rent minimum |
 | `settle_receipt` | rollup | session key | applies a receipt, runs the member program's callback, closes the receipt |
-| `reap_receipt` | rollup | nobody — a scheduled crank | closes an orphaned receipt, returning its rent to the sponsor ledger |
+| `reap_receipt` | rollup | anyone | closes a receipt an earlier version left open, returning its rent to the sponsor ledger |
 | `delegate_ledger` | basenet | owner + payer | hands the ledger to a rollup validator |
 | `undelegate` | rollup | any payer | commits the ledger back to basenet; permissionless |
 | `close_ledger` | basenet | owner + rent payer | sweeps everything out, closes the permission and the session store, refunds the rent |
@@ -376,12 +376,20 @@ ix 1   vault.settle_receipt →  top-level vault, so the filter admits this one 
                                the receipt and the vault authority PDA as a signer in front of
                                any forwarded accounts. That signature is the proof the settle
                                happened: nothing else can produce it. Finally the receipt is
-                               closed back onto the sponsor ledger and the reap is cancelled.
+                               closed back onto the sponsor ledger.
 ```
 
 One transaction, so it is atomic: nothing is delivered unpaid, and the payment cannot happen
 without the delivery. A receipt is only settleable in the slot it was created — after that it is
 `ReceiptExpired` debris — so the two instructions must land together.
+
+**The sponsor ledger enforces it.** `create_receipt` moves all but one lamport of the sponsor
+ledger onto the receipt, and `settle_receipt` moves them back before closing it. The runtime
+refuses a transaction that leaves an account below its rent minimum when it began above it, so a
+receipt left open fails the transaction that opened it. A sponsor also has nothing left to open a
+second receipt with until the first is settled. Only the ledger account's own rent moves; balances
+are data, backed by the reserve. An account that begins below the minimum may stay below it, so
+`create_receipt` refuses a sponsor ledger that is (`SponsorBelowRent`).
 
 **Consent lives at settle, not at creation.** `create_receipt` touches no ledger, so it has
 nothing to check consent against; `settle_receipt` runs top-level as the vault, which owns every
@@ -397,11 +405,9 @@ The receipt's address is `["receipt", member_program, consenter]` — one live r
 per session key, unforgeably that session's. A stale unsettled receipt at that address is
 overwritten by the next `create_receipt`.
 
-**Orphaned receipts reap themselves.** `create_receipt` schedules a one-shot task with the
-rollup's scheduler, signed by the sponsor ledger, that fires `reap_receipt` against the receipt.
-If the receipt was settled, the task was cancelled (and the reap is a no-op anyway); if the
-transaction died between create and settle, the task fires after the creation slot has passed,
-closes the receipt, and returns its rent to the sponsor ledger. Nothing is left behind either way.
+**Nothing is scheduled.** Earlier versions scheduled a task to close a receipt left open; none can
+be now. `reap_receipt` stays for the ones those versions left behind, and anyone may call it. The
+Magic context is still in both instructions' account lists, unused, so callers need no change.
 
 ---
 
@@ -436,11 +442,11 @@ programs/vault/src/
   instructions/             one file per instruction
   utils/
     account.rs              ledger creation and growth
-    crank.rs                scheduling and cancelling the reap task
     pda.rs                  PDA validation, the curve check, the member-program proof
     permission.rs           permission create/close CPIs
     reserve.rs              the reserve's floor and canonical ATAs
     spl.rs                  SPL transfers
+    sponsor.rs              the sponsor ledger's lamports, held by an open receipt
 programs/vault/tests/       Mollusk tests; common/mod.rs is the shared harness
 vault-client/               Kotlin Multiplatform client: PDAs, instructions, ledger and session decoders
 dev-tools/vault-tool.html   a single-page tool: deposit, withdraw, delegate, undelegate with a browser wallet

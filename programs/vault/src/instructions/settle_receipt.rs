@@ -15,14 +15,14 @@ use ephemeral_rollups_sdk::ephemeral_accounts::EphemeralAccount;
 use crate::error::VaultError;
 use crate::instructions::session;
 use crate::state::{receipt, Ledger};
-use crate::utils::crank;
+use crate::utils::sponsor;
 
 /// Settles a receipt and calls back into the program that authorised it, in the same instruction.
 /// Runs top-level as the vault, which owns every ledger, so it may read the human's ledger past the
 /// rollup ACL — the one place consent can be checked, which is why consent lives here and not at
 /// creation.
 pub fn handler(program_id: &Pubkey, accounts: &[AccountInfo], _data: &[u8]) -> ProgramResult {
-    let [receipt_ai, authority, consenter, callback_program, vault_authority, ephemeral_vault, _magic_program, magic_context, remaining @ ..] =
+    let [receipt_ai, authority, consenter, callback_program, vault_authority, ephemeral_vault, _magic_program, _magic_context, remaining @ ..] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -160,9 +160,8 @@ pub fn handler(program_id: &Pubkey, accounts: &[AccountInfo], _data: &[u8]) -> P
     let si = r.owners.iter().position(|o| *o == r.authority).ok_or(VaultError::BadAuthority)?;
     let ledger_bump = [ledgers[si].bump];
     let ledger_seeds: [&[u8]; 3] = [b"ledger", r.authority.as_ref(), &ledger_bump];
+    sponsor::release(receipt_ai, &ledger_infos[si])?;
     EphemeralAccount::new(&ledger_infos[si], receipt_ai, ephemeral_vault)
         .with_signer_seeds(&[&ledger_seeds])
-        .close()?;
-
-    crank::cancel_reap(&ledger_infos[si], &r.authority, ledgers[si].bump, magic_context, receipt_ai.key)
+        .close()
 }
